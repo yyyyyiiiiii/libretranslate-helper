@@ -268,4 +268,23 @@ program
     });
   });
 
+program
+  .command("config")
+  .description('Get or set config properties')
+  .argument('<property>', 'config property')
+  .argument('[value]', 'new value of property')
+  .action((property, value) => {
+    if (config[property] === undefined) {
+      console.error(`No such property "${property}"`);
+      process.exit(1);
+    }
+
+    if (value !== undefined) {
+      config[property] = value;
+      fs.writeFileSync(config_path, JSON.stringify(config));
+    } else {
+      console.log(config[property]);
+    }
+  });
+
 program.parse();

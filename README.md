@@ -36,5 +36,6 @@ Commands:
   translate-file [options] <input>  Takes a file and translates it
   languages                         List all available languages
   detect [options]                  Detect the language of a text
+  config <property> [value]         Get or set config properties
   help [command]                    display help for command
 ```
