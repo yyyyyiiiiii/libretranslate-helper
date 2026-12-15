@@ -30,19 +30,18 @@ program
   .argument('<input>', 'input text')
   .option("--input-lang <lang>", "input language", config.input_lang)
   .option("--output-lang <lang>", "output language", config.output_lang)
-  .action((input, options) => {
+  .action(async (input, options) => {
     preset();
     config.input_lang = options?.inputLang;
     config.output_lang = options?.outputLang;
 
-    translate({dispatcher, input})
-      .then((result) => {
-        console.log(result);
-      })
-      .catch((err) => {
-        console.error(err);
-        process.exit(1);
-      });
+    try {
+      const result = await translate({dispatcher, input});
+      console.log(result.translatedText);
+    } catch (err) {
+      console.error(err);
+      process.exit(1);
+    }
   });
 
 program
@@ -52,7 +51,7 @@ program
   .option("--input-lang <lang>", "input language", config.input_lang)
   .option("--output-lang <lang>", "output language", config.output_lang)
   .option("-o, --output <path>", "output file path")
-  .action((input, options) => {
+  .action(async (input, options) => {
     preset();
     config.input_lang = options?.inputLang;
     config.output_lang = options?.outputLang;
@@ -62,21 +61,27 @@ program
         (/\.[^.]+$/.test(input) ? "" : `.${config.output_lang}`)
     );
 
-    translate_file({dispatcher, input, output}).catch((err) => {
+    try {
+      const result = await translate_file({dispatcher, input});
+      fs.writeFileSync(output, result);
+    } catch (err) {
       console.error(err);
       process.exit(1);
-    });
+    }
   });
 
 program
   .command("languages")
   .description('List all available languages')
-  .action(() => {
+  .action(async () => {
     preset();
-    languages({dispatcher}).catch((err) => {
+    try {
+      const result = await languages({dispatcher, ...config}); 
+      console.log(result[0]);
+    } catch (err) {
       console.error(err);
       process.exit(1);
-    });
+    }
   });
 
 program
@@ -84,7 +89,7 @@ program
   .description('Detect the language of a text')
   .option("-t, --text <text>", "input text")
   .option("-f, --file <file>", "input file")
-  .action((options) => {
+  .action(async (options) => {
     preset();
 
     const text = options?.text;
@@ -96,10 +101,13 @@ program
     }
 
     if (!!text) {
-      detect({dispatcher, input: text}).catch((err) => {
-        console.error(err);
-        process.exit(1);
-      });
+      try {
+	const result = await detect({dispatcher, input: text});
+	console.log(result);
+      } catch (err) {
+	console.error(err);
+	process.exit(1);
+      }
     }
 
     if (!file)
@@ -113,10 +121,13 @@ program
       process.exit(1);
     }
 
-    detect({dispatcher, input: data}).catch((err) => {
+    try {
+      const result = await detect({dispatcher, input: data});
+      console.log(result);
+    } catch (err) {
       console.error(err);
       process.exit(1);
-    });
+    }
   });
 
 program

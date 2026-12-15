@@ -4,12 +4,14 @@ import { Agent } from "undici";
 import { fileTypeFromBuffer } from "file-type";
 
 const DEFAULT_CONFIG = {
-    host: "http://127.0.0.1:5000",
-    input_lang: "de",
-    output_lang: "en",
-    api_key: "",
-    allowUnauthorized: false
-  };
+  host: "http://127.0.0.1:5000",
+  input_lang: "de",
+  output_lang: "en",
+  api_key: "",
+  allowUnauthorized: false,
+  format: "text",
+  alternatives: 3
+};
 
 const paths = envPaths("libretranslate-helper");
 const config_path = `${paths.config}/config.json`;
@@ -36,75 +38,77 @@ export const config = (() => {
   if (!parsed)
     return DEFAULT_CONFIG;
 
-  if (!res.host)
-    res.host = DEFAULT_CONFIG.host;
-
-  if (!res.input_lang)
-    res.input_lang = DEFAULT_CONFIG.input_lang;
-
-  if (!res.output_lang)
-    res.output_lang = DEFAULT_CONFIG.output_lang;
-
-  if (!res.allowUnauthorized)
-    res.allowUnauthorized = DEFAULT_CONFIG.allowUnauthorized;
+  for (const [key, value] of Object.entries(DEFAULT_CONFIG))
+    if (!res[key])
+      res[key] = value
   return res;
 })();
 
 const _config = config;
 
-export async function languages({dispatcher = {}, config = _config}) {
+export async function languages({dispatcher = {},
+				 host = _config.host,
+				 allowUnauthorized = _config.allowUnauthorized}) {
   let create_dispatcher = !(dispatcher instanceof Agent);
   if (create_dispatcher) {
     dispatcher = new Agent({
       headersTimeout: 0,
       bodyTimeout: 0,
-      connect: { rejectUnauthorized: !config.allowUnauthorized },
+      connect: { rejectUnauthorized: !allowUnauthorized },
     });
   }
 
-  const res = await fetch(`${config.host}/languages`, {
+  const res = await fetch(`${host}/languages`, {
     dispatcher,
     method: "GET",
     // bun
     timeout: false,
     tls: {
-      rejectUnauthorized: !config.allowUnauthorized
+      rejectUnauthorized: !allowUnauthorized
     }
   });
 
   const result = await res.json();
-  console.log(result);
-
   if (create_dispatcher)
     dispatcher.close();
+
+  return result;
 }
 
-export async function translate({input, dispatcher = {}, config = _config}) {
+export async function translate({input,
+				 dispatcher = {},
+				 host = _config.host,
+				 allowUnauthorized = _config.allowUnauthorized,
+				 api_key = _config.api_key,
+				 input_lang = _config.input_lang,
+				 output_lang = _config.output_lang,
+				 format = _config.format,
+				 alternatives = _config.alternatives}) {
   let create_dispatcher = !(dispatcher instanceof Agent);
   if (create_dispatcher) {
     dispatcher = new Agent({
       headersTimeout: 0,
       bodyTimeout: 0,
-      connect: { rejectUnauthorized: !config.allowUnauthorized },
+      connect: { rejectUnauthorized: !allowUnauthorized },
     });
   }
 
-  const res = await fetch(`${config.host}/translate`, {
+  const res = await fetch(`${host}/translate`, {
     dispatcher,
 	  method: "POST",
 	  body: JSON.stringify({
 		  q: input,
-		  source: config.input_lang,
-		  target: config.output_lang,
-		  format: "text",
-		  alternatives: 3,
-		  api_key: config.api_key
+		  source: input_lang,
+		  target: output_lang,
+		  format,
+		  alternatives,
+		  api_key
 	  }),
 	  headers: { "Content-Type": "application/json" },
     // bun
     timeout: false,
     tls: {
-      rejectUnauthorized: !config.allowUnauthorized
+      rejectUnauthorized: !allowUnauthorized
     }
   });
 
@@ -113,19 +117,22 @@ export async function translate({input, dispatcher = {}, config = _config}) {
   if (create_dispatcher)
     dispatcher.close();
 
-  return result.translatedText;
+  return result;
 }
 
 export async function translate_file({input,
-				      output,
 				      dispatcher = {},
-				      config = _config}) {
+				      host = _config.host,
+				      allowUnauthorized = _config.allowUnauthorized,
+				      api_key = _config.api_key,
+				      input_lang = _config.input_lang,
+				      output_lang = _config.output_lang}) {
   let create_dispatcher = !(dispatcher instanceof Agent);
   if (create_dispatcher) {
     dispatcher = new Agent({
       headersTimeout: 0,
       bodyTimeout: 0,
-      connect: { rejectUnauthorized: !config.allowUnauthorized },
+      connect: { rejectUnauthorized: !allowUnauthorized },
     });
   }
 
@@ -134,18 +141,18 @@ export async function translate_file({input,
   const file = new Blob([data], { type: type?.mime || "text/plain" });
   const form = new FormData();
   form.append("file", file, input);
-  form.append("source", config.input_lang);
-  form.append("target", config.output_lang);
-  form.append("api_key", config.api_key);
+  form.append("source", input_lang);
+  form.append("target", output_lang);
+  form.append("api_key", api_key);
 
-  let res = await fetch(`${config.host}/translate_file`, {
+  let res = await fetch(`${host}/translate_file`, {
     dispatcher,
 	  method: "POST",
 	  body: form,
     // bun
     timeout: false,
     tls: {
-      rejectUnauthorized: !config.allowUnauthorized
+      rejectUnauthorized: !allowUnauthorized
     }
   });
 
@@ -155,7 +162,7 @@ export async function translate_file({input,
     throw new Error(result.error);
   }
 
-  const translatedFileUrl = (config.host +
+  const translatedFileUrl = (host +
     result.translatedFileUrl.slice(result.translatedFileUrl.indexOf("/download_file")));
 
   res = await fetch(`${translatedFileUrl}`, {
@@ -163,7 +170,7 @@ export async function translate_file({input,
     // bun
     timeout: false,
     tls: {
-      rejectUnauthorized: !config.allowUnauthorized
+      rejectUnauthorized: !allowUnauthorized
     }
   });
 
@@ -172,41 +179,46 @@ export async function translate_file({input,
   }
 
   const bytes = Buffer.from(await res.arrayBuffer());
-  fs.writeFileSync(output, bytes);
 
   if (create_dispatcher)
     dispatcher.close();
+
+  return bytes.toString("utf8");
 }
 
-export async function detect({input, dispatcher = {}, config = _config}) {
+export async function detect({input, dispatcher = {},
+			      host = _config.host,
+			      allowUnauthorized = _config.allowUnauthorized,
+			      api_key = _config.api_key}) {
   let create_dispatcher = !(dispatcher instanceof Agent);
   if (create_dispatcher) {
     dispatcher = new Agent({
       headersTimeout: 0,
       bodyTimeout: 0,
-      connect: { rejectUnauthorized: !config.allowUnauthorized },
+      connect: { rejectUnauthorized: !allowUnauthorized },
     
     });
   }
 
-  const res = await fetch(`${config.host}/detect`, {
+  const res = await fetch(`${host}/detect`, {
     dispatcher,
 	  method: "POST",
 	  body: JSON.stringify({
 		  q: input,
-		  api_key: config.api_key
+		  api_key
 	  }),
 	  headers: { "Content-Type": "application/json" },
     // bun
     timeout: false,
     tls: {
-      rejectUnauthorized: !config.allowUnauthorized
+      rejectUnauthorized: !allowUnauthorized
     }
   });
 
   const result = await res.json();
-  console.log(result);
 
   if (create_dispatcher)
     dispatcher.close();
+
+  return result;
 }
