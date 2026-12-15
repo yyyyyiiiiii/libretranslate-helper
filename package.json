@@ -20,5 +20,5 @@
   "devDependencies": {
     "esbuild": "^0.28.2"
   },
-  "exports": "lib.js"
+  "exports": "./lib.js"
 }
